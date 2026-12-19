@@ -1,0 +1,104 @@
+name: A19 R2 sandbox
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        required: true
+        options: [run, revoke]
+
+permissions:
+  contents: read
+
+# An emergency revocation can run while the ordinary chain holds its slot.
+concurrency:
+  group: a19-sandbox-${{ inputs.operation }}
+  cancel-in-progress: false
+
+env:
+  A19_TARGET: ${{ vars.A19_TARGET }}
+  A19_TRUSTED_REF: ${{ vars.A19_TRUSTED_REF }}
+  A19_DISPATCHER: ${{ vars.A19_DISPATCHER }}
+  A19_EXECUTOR_APP_ID: ${{ vars.A19_EXECUTOR_APP_ID }}
+  A19_EXECUTOR_ACTOR_ID: ${{ vars.A19_EXECUTOR_ACTOR_ID }}
+  A19_OWNER_PUBLIC_KEY: ${{ vars.A19_OWNER_PUBLIC_KEY }}
+
+jobs:
+
+  attest:
+    if: ${{ github.repository_id == '1501246584' && github.ref == vars.A19_TRUSTED_REF && github.actor == vars.A19_DISPATCHER && github.triggering_actor == github.actor && github.run_attempt == 1 && inputs.operation == 'run' }}
+    environment: a19-attest
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - run: node scripts/a19-r2-runner.mjs attest
+        env:
+          A19_APP_ID: ${{ vars.A19_APP_ID }}
+          A19_INSTALLATION_ID: ${{ vars.A19_INSTALLATION_ID }}
+          A19_PRIVATE_KEY: ${{ secrets.A19_PRIVATE_KEY }}
+
+  execute:
+    needs: [attest]
+    if: ${{ github.repository_id == '1501246584' && github.ref == vars.A19_TRUSTED_REF && github.actor == vars.A19_DISPATCHER && github.triggering_actor == github.actor && github.run_attempt == 1 && inputs.operation == 'run' }}
+    environment: a19-execute
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - run: node scripts/a19-r2-runner.mjs execute
+        env:
+          A19_APP_ID: ${{ vars.A19_APP_ID }}
+          A19_INSTALLATION_ID: ${{ vars.A19_INSTALLATION_ID }}
+          A19_PRIVATE_KEY: ${{ secrets.A19_PRIVATE_KEY }}
+
+  cleanup:
+    needs: [attest, execute]
+    if: ${{ always() && github.repository_id == '1501246584' && github.ref == vars.A19_TRUSTED_REF && github.actor == vars.A19_DISPATCHER && github.triggering_actor == github.actor && github.run_attempt == 1 && inputs.operation == 'run' && needs.attest.result != 'skipped' }}
+    environment: a19-attest
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - run: node scripts/a19-r2-runner.mjs revoke
+        env:
+          A19_APP_ID: ${{ vars.A19_APP_ID }}
+          A19_INSTALLATION_ID: ${{ vars.A19_INSTALLATION_ID }}
+          A19_PRIVATE_KEY: ${{ secrets.A19_PRIVATE_KEY }}
+
+  emergency-revoke:
+    if: ${{ github.repository_id == '1501246584' && github.ref == vars.A19_TRUSTED_REF && github.actor == vars.A19_DISPATCHER && github.triggering_actor == github.actor && github.run_attempt == 1 && inputs.operation == 'revoke' }}
+    environment: a19-attest
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - run: node scripts/a19-r2-runner.mjs revoke
+        env:
+          A19_APP_ID: ${{ vars.A19_APP_ID }}
+          A19_INSTALLATION_ID: ${{ vars.A19_INSTALLATION_ID }}
+          A19_PRIVATE_KEY: ${{ secrets.A19_PRIVATE_KEY }}
