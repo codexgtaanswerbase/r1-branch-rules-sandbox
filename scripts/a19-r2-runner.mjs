@@ -37,7 +37,7 @@ async function run(env, mode) {
       get: github.reader.get, ownerKey: createPublicKey(env.A19_OWNER_PUBLIC_KEY), target,
       executorActorId, releaseFiles, profile,
     });
-    const collect = createR2Collector({ owner, repo, profile, ...github.reader });
+    const collect = createR2Collector({ owner, repo, profile, role, ...github.reader });
     const common = { target, readControl, collect, checks: github.checks };
     if (role === 'attester') return await createR2Attester(common).refresh();
     const stateRef = 'refs/heads/' + profile.claimBranch;

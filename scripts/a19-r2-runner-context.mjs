@@ -18,9 +18,8 @@ export function trustedR2Runner(env, mode, target) {
       (mode !== 'revoke' && (!/^[a-f0-9]{40}$/.test(target.baseSha ?? '') ||
         env.GITHUB_SHA !== target.baseSha || env.GITHUB_WORKFLOW_SHA !== target.baseSha)) ||
       'refs/heads/' + target.baseRef !== profile.ref) return false;
-  const schedule = env.GITHUB_EVENT_NAME === 'schedule';
-  if (schedule ? !profile.live : env.GITHUB_EVENT_NAME !== 'workflow_dispatch') return false;
-  const actor = schedule ? env.A19_SCHEDULER : env.A19_DISPATCHER;
+  if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch') return false;
+  const actor = env.A19_DISPATCHER;
   if (!actor || env.GITHUB_ACTOR !== actor || env.GITHUB_TRIGGERING_ACTOR !== actor) return false;
   return !profile.live || env.A19_LIVE_ENABLED === 'true' || mode === 'revoke';
 }

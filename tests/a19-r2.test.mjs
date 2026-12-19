@@ -258,7 +258,7 @@ test('A19 collects exact-head review and CI from GitHub records and rejects a di
     ['/actions/runs/2/attempts/1/jobs?per_page=100', { total_count: 1, jobs: [{ ...ci, id: 5, run_id: 2,
       check_run_url: 'https://api.github.com/repos/fake-owner/sandbox/check-runs/301' }] }],
   ]);
-  const collect = createR2Collector({
+  const collectorOptions = {
     owner: 'fake-owner', repo: 'sandbox', profile: sandboxProfile,
     async get(endpoint) {
       if (endpoint.startsWith('/activity?')) {
@@ -276,13 +276,25 @@ test('A19 collects exact-head review and CI from GitHub records and rejects a di
       return { repository: { pullRequest: { headRefOid: headSha, baseRefOid: baseSha, reviewDecision: 'APPROVED',
         reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } } } } };
     },
-  });
+  };
+  const collect = createR2Collector({ ...collectorOptions, role: 'executor' });
+  const attest = createR2Collector({ ...collectorOptions, role: 'attester' });
   const current = await collect(target, authority.scope);
   assert.equal(current.rulesMatch, true);
   assert.equal(current.requiredCI.conclusion, 'success');
   assert.equal(current.effectiveReview.verdictSha, headSha);
   assert.equal(current.commits[0].attributionVerified, true);
   assert.deepEqual(current.commits[0].contributors, [102]);
+  const mergeSettings = routes.get('');
+  routes.set('', { ...repo, default_branch: baseRef });
+  assert.deepEqual(await attest(target, authority.scope), current);
+  assert.deepEqual(await collect(target, authority.scope), { complete: false });
+  for (const allow_rebase_merge of [true, null]) {
+    routes.set('', { ...mergeSettings, allow_rebase_merge });
+    assert.deepEqual(await attest(target, authority.scope), { complete: false });
+    assert.deepEqual(await collect(target, authority.scope), { complete: false });
+  }
+  routes.set('', mergeSettings);
   reviewNode.lastEditedAt = '2026-01-01T00:02:00Z';
   assert.equal((await collect(target, authority.scope)).effectiveReview, false);
   reviewNode.lastEditedAt = null;

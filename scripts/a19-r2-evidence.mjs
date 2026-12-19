@@ -4,6 +4,12 @@ import { A19_CHECK } from './a19-r2-github.mjs';
 const CI = 'Typecheck, Tests and Build';
 const CI_APP = 15368;
 const WEB_FLOW_ID = 19864447;
+const MERGE_SETTINGS = {
+  allow_auto_merge: false,
+  allow_squash_merge: true,
+  allow_merge_commit: false,
+  allow_rebase_merge: false,
+};
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const id = value => Number.isSafeInteger(value) && value > 0;
 const THREADS = `query($owner:String!,$repo:String!,$pr:Int!){
@@ -47,14 +53,17 @@ async function treeAt(get, commitSha) {
   return new Map(tree.tree.filter(entry => entry.type === 'blob').map(entry => [entry.path, entry.mode]));
 }
 
-export function createR2Collector({ owner, repo, get, graphql, profile }) {
+export function createR2Collector({ owner, repo, get, graphql, profile, role }) {
   return async (target, scope) => {
     const { pr: number, headSha, baseSha, baseRef, repositoryId, attesterAppId } = target;
     const route = '/pulls/' + number;
     const [info, raw, base] = await Promise.all([get(''), get(route), get('/git/ref/heads/' + baseRef)]);
     const pr = { ...prMetadata(raw), repository: owner + '/' + repo };
-    if (info.id !== repositoryId || info.default_branch !== baseRef || info.allow_auto_merge !== false ||
-        info.allow_squash_merge !== true || info.allow_merge_commit !== false || info.allow_rebase_merge !== false ||
+    // GitHub omits merge settings from repository metadata without Contents: write.
+    // The executor must verify all settings before claiming and before sending.
+    const mergeSettingsMatch = Object.entries(MERGE_SETTINGS).every(([key, expected]) =>
+      info[key] === expected || (role === 'attester' && !Object.hasOwn(info, key)));
+    if (info.id !== repositoryId || info.default_branch !== baseRef || !mergeSettingsMatch ||
         pr.number !== number || pr.repositoryId !== repositoryId || pr.headRepositoryId !== repositoryId ||
         pr.base !== baseRef || pr.baseSha !== baseSha || pr.headSha !== headSha ||
         base.ref !== 'refs/heads/' + baseRef || base.object?.type !== 'commit' || base.object.sha !== baseSha) return { complete: false };
