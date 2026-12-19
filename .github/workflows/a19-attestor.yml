@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: a19-attestor-${{ inputs.operation }}
+  group: a19-attestor
   cancel-in-progress: false
 
 jobs:
