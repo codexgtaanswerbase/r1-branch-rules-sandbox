@@ -1,0 +1,33 @@
+
+name: R1 Fixture Workflow
+on:
+  pull_request:
+    branches: [r1-target]
+permissions:
+  contents: read
+jobs:
+  quality:
+    name: Typecheck, Tests and Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: pwsh
+        env:
+          R1_READ_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:GITHUB_REPOSITORY_ID -ne '1501246584') { throw 'Unexpected repository' }
+          if (-not $env:R1_READ_TOKEN) { throw 'R1_FIXTURE_READ_ERROR: workflow token is missing' }
+          $uri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/contents/fixtures/ci.txt?ref=$env:GITHUB_SHA"
+          try {
+            $headers = @{ Authorization = "Bearer $env:R1_READ_TOKEN"; Accept = 'application/vnd.github+json' }
+            $response = Invoke-RestMethod -Uri $uri -Headers $headers -ErrorAction Stop
+            if ($response.encoding -ne 'base64' -or -not $response.content) { throw 'Invalid fixture response' }
+            $fixture = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($response.content))
+          } catch {
+            throw 'R1_FIXTURE_READ_ERROR: could not read or decode the fixture for this SHA'
+          }
+          if ($fixture.TrimEnd([char]13, [char]10) -cne 'pass') {
+            throw 'R1_FIXTURE_FAIL: fixture was read successfully and differs from pass'
+          }
+          Write-Output 'R1_FIXTURE_PASS: fixture for this SHA matches pass'
+

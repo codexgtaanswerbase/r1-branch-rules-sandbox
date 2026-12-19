@@ -1,0 +1,35 @@
+
+/AGENTS.md @codexgtaanswerbase
+/CLAUDE.md @codexgtaanswerbase
+/.github/ @codexgtaanswerbase
+/docs/automation/ @codexgtaanswerbase
+/docs/deployment/ @codexgtaanswerbase
+/docs/infrastructure/ @codexgtaanswerbase
+/docs/operations/ @codexgtaanswerbase
+/docs/security/ @codexgtaanswerbase
+/scripts/autonomy-* @codexgtaanswerbase
+/scripts/a03-* @codexgtaanswerbase
+/scripts/a19-* @codexgtaanswerbase
+/scripts/dev-004/ @codexgtaanswerbase
+/scripts/editorial-autonomy-control.mjs @codexgtaanswerbase
+/scripts/trusted-api-executor.mjs @codexgtaanswerbase
+/tests/autonomy-* @codexgtaanswerbase
+/tests/a03-* @codexgtaanswerbase
+/tests/a19-* @codexgtaanswerbase
+/tests/aut-* @codexgtaanswerbase
+/tests/dev-004-* @codexgtaanswerbase
+/tests/editorial-autonomy-control.test.mjs @codexgtaanswerbase
+/tests/codeowners.test.mjs @codexgtaanswerbase
+/package.json @codexgtaanswerbase
+/package-lock.json @codexgtaanswerbase
+/tsconfig.json @codexgtaanswerbase
+/next-env.d.ts @codexgtaanswerbase
+/next.config.ts @codexgtaanswerbase
+/tests/integration/ @codexgtaanswerbase
+/Dockerfile @codexgtaanswerbase
+/compose*.yaml @codexgtaanswerbase
+/deploy/ @codexgtaanswerbase
+/db/ @codexgtaanswerbase
+/scripts/*.sh @codexgtaanswerbase
+/reserved/ @codexgtaanswerbase
+
