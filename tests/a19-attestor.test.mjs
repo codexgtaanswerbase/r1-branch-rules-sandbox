@@ -11,7 +11,7 @@ function fixture() {
   const record = { repositoryId: repo.id, pr: 91, head, base, enabled: true, stop: false,
     implementerId: 7, reviewerId: 8, notBefore: timestamp - 1, expiresAt: timestamp + 60_000 };
   const pr = { number: 91, draft: false, state: 'open', mergeable: true, user: { id: 7 }, changed_files: 1,
-    base: { repo, ref: 'r1-target', sha: base }, head: { repo, sha: head } };
+    base: { repo, ref: 'r1-target', sha: base }, head: { repo, ref: 'docs/fixture', sha: head } };
   const review = { id: 12, state: 'APPROVED', commit_id: head, body: 'APPROVED ' + head, node_id: 'PRR_fixture',
     submitted_at: '2026-12-20T11:00:00Z', user: { id: 8, login: 'reviewer' } };
   const node = { id: review.node_id, state: 'APPROVED', body: review.body, author: { login: 'reviewer' },
@@ -28,6 +28,9 @@ function fixture() {
     required_status_checks: [required, { context: ci.name, integration_id: 15368 }] } },
   { type: 'pull_request', parameters: { required_approving_review_count: 1, require_last_push_approval: true,
     dismiss_stale_reviews_on_push: true, required_review_thread_resolution: true, allowed_merge_methods: ['squash'] } }];
+  const commit = { sha: head, parents: [{ sha: base }], author: { id: 7 }, committer: { id: 7 },
+    commit: { message: 'docs: sandbox example', verification: { verified: true, reason: 'valid' } } };
+  const pushed = { after: head, actor: { id: 7 }, timestamp: '2026-12-20T10:00:00Z' };
   const routes = new Map([
     ['/git/ref/heads/a19-control', { ref: 'refs/heads/a19-control', object: { type: 'commit', sha: control } }],
     ['/rules/branches/a19-control', ['update', 'deletion', 'non_fast_forward'].map(type => ({ type }))],
@@ -38,15 +41,16 @@ function fixture() {
     ['/pulls/91/reviews?per_page=100', [review]],
     ['/commits/' + head + '/check-runs?filter=latest&per_page=100', { total_count: 1, check_runs: [ci] }],
     ['/rules/branches/r1-target', rules],
-    ['/compare/' + base + '...' + head, { status: 'ahead', ahead_by: 1, merge_base_commit: { sha: base },
-      commits: [{ sha: head, parents: [{ sha: base }], author: { id: 7 }, committer: { id: 7 },
-        commit: { message: 'docs: sandbox example', verification: { verified: true } } }] }],
+    ['/compare/' + base + '...' + head, { status: 'ahead', ahead_by: 1, merge_base_commit: { sha: base }, commits: [commit] }],
+    ['/activity?ref=refs%2Fheads%2Fdocs%2Ffixture&activity_type=push&per_page=100', [pushed]],
+    ['/activity?ref=refs%2Fheads%2Fdocs%2Ffixture&activity_type=force_push&per_page=100', []],
+    ['/activity?ref=refs%2Fheads%2Fdocs%2Ffixture&activity_type=branch_creation&per_page=100', []],
     ['/git/trees/' + base + '?recursive=1', tree],
     ['/git/trees/' + head + '?recursive=1', tree],
     ['/actions/runs/10', run],
   ]);
   const writes = [];
-  const f = { record, review, node, ci, run, file, required, tree, pr, routes, writes, afterGreen: null,
+  const f = { record, review, node, ci, run, file, required, tree, pr, commit, pushed, routes, writes, afterGreen: null,
     afterClaim: null, check: null, claims: 0, squashes: 0, lostReply: false,
     api: {
       appId: 9,
@@ -103,6 +107,8 @@ for (const [label, change] of [
   ['symlink', f => { f.tree.tree[0].mode = '120000'; }],
   ['unprotected control ref', f => { f.routes.set('/rules/branches/a19-control', []); }],
   ['expired scope', f => { f.record.expiresAt = timestamp; }],
+  ['unverified web-flow commit', f => { f.commit.committer.id = 19864447; f.commit.commit.verification.verified = false; }],
+  ['web-flow commit pushed by another writer', f => { f.commit.committer.id = 19864447; f.pushed.actor.id = 99; }],
 ]) {
   test('A19 denies ' + label, async () => {
     const f = fixture();
@@ -117,6 +123,20 @@ test('A19 withdraws green when the protected record stops during publication', a
   f.afterGreen = () => { f.record.stop = true; };
   assert.equal((await attest(f.api, target, 'attest', () => timestamp)).status, 'denied');
   assert.deepEqual(f.writes, ['success', 'failure']);
+});
+
+test('A19 accepts verified web-flow only with the designated implementer as author and authenticated pusher', async () => {
+  const f = fixture();
+  f.commit.committer.id = 19864447;
+  assert.equal((await attest(f.api, target, 'attest', () => timestamp)).status, 'attested');
+});
+
+test('A19 still allows revocation after the scope deadline', async () => {
+  const f = fixture();
+  const expired = () => Date.parse('2026-12-27T00:00:00Z');
+  await assert.rejects(() => attest(f.api, target, 'attest', expired), /invalid-run/);
+  assert.equal((await attest(f.api, target, 'revoke', expired)).status, 'revoked');
+  assert.deepEqual(f.writes, ['failure']);
 });
 
 test('A19 can revoke the pinned head when the control ref is unavailable', async () => {

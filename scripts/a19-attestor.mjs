@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 const REPO = 'codexgtaanswerbase/r1-branch-rules-sandbox';
 const REPOSITORY_ID = 1501246584;
 const OWNER_ID = 359947833;
+const WEB_FLOW_ID = 19864447;
 const REF = 'r1-target';
 const CONTROL = 'a19-control';
 const EXPIRES = Date.parse('2026-12-27T00:00:00Z');
@@ -40,6 +41,19 @@ const THREADS = `query($pr:Int!){repository(owner:"codexgtaanswerbase",name:"r1-
     reviewThreads(first:100){nodes{isResolved}pageInfo{hasNextPage}}}}}`;
 const REVIEW = 'query($id:ID!){node(id:$id){... on PullRequestReview{id state body author{login} commit{oid} lastEditedAt editor{login}}}}';
 
+async function implementerPushed(api, branch, head, implementerId) {
+  require(typeof branch === 'string' && branch.length > 0, 'head-ref');
+  const ref = encodeURIComponent('refs/heads/' + branch);
+  const events = await Promise.all(['push', 'force_push', 'branch_creation'].map(type =>
+    api.get(`/activity?ref=${ref}&activity_type=${type}&per_page=100`)));
+  require(events.every(bounded), 'push-history');
+  const matching = events.flat().filter(entry => entry.after === head);
+  require(matching.length && matching.every(entry =>
+    id(entry.actor?.id) && Number.isFinite(Date.parse(entry.timestamp))), 'push-evidence');
+  const newest = Math.max(...matching.map(entry => Date.parse(entry.timestamp)));
+  return matching.filter(entry => Date.parse(entry.timestamp) === newest).every(entry => entry.actor.id === implementerId);
+}
+
 async function evidence(api, target, scope) {
   const { pr: number, head } = target;
   const route = '/pulls/' + number;
@@ -70,11 +84,14 @@ async function evidence(api, target, scope) {
     api.get('/git/trees/' + scope.base + '?recursive=1'),
     api.get('/git/trees/' + head + '?recursive=1'),
   ]);
+  const commit = diff.commits?.[0];
   require(diff.status === 'ahead' && diff.ahead_by === 1 && diff.merge_base_commit?.sha === scope.base &&
-    diff.commits?.length === 1 && diff.commits[0]?.sha === head && diff.commits[0].parents?.length === 1 &&
-    diff.commits[0].parents[0]?.sha === scope.base && diff.commits[0].author?.id === scope.implementerId &&
-    diff.commits[0].committer?.id === scope.implementerId && diff.commits[0].commit?.verification?.verified === true &&
-    !/^co-authored-by:/im.test(diff.commits[0].commit.message), 'authorship-base');
+    diff.commits?.length === 1 && commit?.sha === head && commit.parents?.length === 1 &&
+    commit.parents[0]?.sha === scope.base && commit.author?.id === scope.implementerId &&
+    commit.commit?.verification?.verified === true && commit.commit.verification.reason === 'valid' &&
+    typeof commit.commit.message === 'string' && !/^co-authored-by:/im.test(commit.commit.message), 'authorship-base');
+  require(commit.committer?.id === scope.implementerId || (commit.committer?.id === WEB_FLOW_ID &&
+    await implementerPushed(api, pr.head.ref, head, scope.implementerId)), 'authorship-pusher');
   require([before, after].every(tree => tree.truncated === false && tree.tree.some(entry =>
     entry.path === 'fixtures/routine.txt' && entry.mode === '100644' && entry.type === 'blob')), 'file-mode');
   require(bounded(reviews), 'review-list');
@@ -119,8 +136,9 @@ async function proof(api, target, now) {
 }
 
 export async function attest(api, target, mode, now = Date.now) {
-  require(id(target.pr) && sha(target.head) && ['attest', 'revoke'].includes(mode) && now() < EXPIRES, 'invalid-run');
+  require(id(target.pr) && sha(target.head) && ['attest', 'revoke'].includes(mode), 'invalid-run');
   if (mode === 'revoke') return { status: 'revoked', checkId: await api.setCheck(target.head, 'failure') };
+  require(now() < EXPIRES, 'invalid-run');
   try {
     const { scope, audit, digest } = await proof(api, target, now);
     const expires = Math.min(now() + TTL, scope.expiresAt);
@@ -273,7 +291,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       Number(env.GITHUB_ACTOR_ID) === OWNER_ID && env.GITHUB_TRIGGERING_ACTOR === 'codexgtaanswerbase' &&
       env.GITHUB_REF === 'refs/heads/' + REF && env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
       env.GITHUB_WORKFLOW_REF === REPO + '/.github/workflows/' + workflow + '@refs/heads/' + REF &&
-      env.GITHUB_RUN_ATTEMPT === '1' && Date.now() < EXPIRES, 'runner');
+      env.GITHUB_RUN_ATTEMPT === '1' && (env.A19_OPERATION === 'revoke' || Date.now() < EXPIRES), 'runner');
     const target = { pr: Number(env.A19_PR_NUMBER), head: env.A19_HEAD_SHA };
     require(id(target.pr) && sha(target.head) && ['attest', 'revoke', 'preflight', 'execute'].includes(env.A19_OPERATION), 'invalid-sandbox-target');
     const api = await github(env, role);
