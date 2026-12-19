@@ -2,10 +2,10 @@
   "record": {
     "kind": "aut-002-stop",
     "repositoryId": 1501246584,
-    "sequence": 2026121904,
+    "sequence": 2026121905,
     "notBefore": 1797717480000,
-    "expiresAt": 1797728400000,
-    "stop": true
+    "expiresAt": 1797718800000,
+    "stop": false
   },
-  "signature": "MMLK11rXooq8BcGvzwhtftEPWc0F2GEA66-mjLAjmzXmR1xeRCuOpRpBhIbMeszn_F6ArF0IEEMMb0uD9J9lDw"
+  "signature": "KZ3JD8rZZ2Cbm_m-gEFaQquXiWuM8Hs1fQ2lGlY7eT5s7UKRDqBq10IDuMdsieURFJkwKWbAgK0bcMiR0vdcDQ"
 }
