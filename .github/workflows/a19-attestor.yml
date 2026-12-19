@@ -1,0 +1,39 @@
+name: A19 sandbox attestor
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        required: true
+        options: [attest, revoke]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a19-attestor-${{ inputs.operation }}
+  cancel-in-progress: false
+
+jobs:
+  attest:
+    if: github.repository_id == '1501246584' && github.actor_id == '359947833' && github.triggering_actor == github.actor && github.ref == 'refs/heads/r1-target' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    environment: a19-attest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - run: node --test tests/a19-attestor.test.mjs
+      - run: node scripts/a19-attestor.mjs
+        env:
+          A19_OPERATION: ${{ inputs.operation }}
+          A19_APP_ID: ${{ vars.A19_APP_ID }}
+          A19_INSTALLATION_ID: ${{ vars.A19_INSTALLATION_ID }}
+          A19_PR_NUMBER: ${{ vars.A19_PR_NUMBER }}
+          A19_HEAD_SHA: ${{ vars.A19_HEAD_SHA }}
+          A19_PRIVATE_KEY: ${{ secrets.A19_PRIVATE_KEY }}
