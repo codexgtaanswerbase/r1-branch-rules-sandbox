@@ -1,1 +1,1 @@
-{"repositoryId":1501246584,"enabled":false,"stop":true,"execute":false,"notBefore":1797638400000,"expiresAt":1798329600000}
+{"execute":false,"reviewerId":359767189,"base":"f3c2bf7896eeda3d98eac391d5035e1fbc7e41c8","head":"9476e532ed1ca7dfc92cf1ab9d646490adcf10e7","enabled":true,"implementerId":359947833,"expiresAt":1797694540481,"notBefore":1797693338481,"stop":false,"repositoryId":1501246584,"pr":9}
