@@ -2,10 +2,10 @@
   "record": {
     "kind": "a19-scope",
     "repositoryId": 1501246584,
-    "sequence": 2026122002,
+    "sequence": 2026122003,
     "notBefore": 1797721200000,
-    "expiresAt": 1797723300000,
-    "stop": false,
+    "expiresAt": 1797728400000,
+    "stop": true,
     "target": {
       "repositoryId": 1501246584,
       "baseRef": "r1-target",
@@ -17,28 +17,28 @@
     },
     "scope": {
       "id": 13,
-      "version": 2026122002,
+      "version": 2026122003,
       "repositoryId": 1501246584,
-      "active": true,
+      "active": false,
       "class": "routine-documentation",
       "paths": [
         "docs/sandbox/a19-proof.md"
       ],
       "startsAt": 1797721200000,
-      "expiresAt": 1797723300000,
+      "expiresAt": 1797728400000,
       "implementerId": 359947833,
       "reviewerId": 359767189,
       "executorId": 371107589
     },
-    "execute": true,
-    "budgetAllows": true,
+    "execute": false,
+    "budgetAllows": false,
     "release": {
       "baseSha": "cfcd92a3de4cb94b2022862c572ff0160bcbed73",
       "runtimeDigest": "b1df152d57f288a82ad06a73530640869549085634a9d2291115c621cb561164",
       "workflowDigest": "d6166dc04f07081c174d4595314d63ce5edc4fc4a5725a0c05e63e8b90bf199e",
       "ciWorkflowDigest": "0c541256025b9d64c5cfd82eed0b622d8028a28b8e8e8dd3c5b22f137411b5ef",
-      "rulesDigest": "3de17eb4f266ffa20c5fd635dc2a04a058a9d3938c2ba81e8c529ed0a37c971c"
+      "rulesDigest": "c920d645d53a927d07d528b18366bc1a0103cee8ae530bd3068e7f099dd0f510"
     }
   },
-  "signature": "1iCoutAQyipBOxcx2PnLXNd7hqJfauZhFYkSQXy0b4RFg7Yn_hvQ7ryP_ALW2pfOuj3Fe76D0TZpSrIVVlLcDA"
+  "signature": "DQz5lRIgQZc80v91_KMWR6MFJUihHdUQZNwPymEcAFsbUvBDY-79iqp-mcSgsJiRrbx631Dhc_9U-2pFbwLdCA"
 }
