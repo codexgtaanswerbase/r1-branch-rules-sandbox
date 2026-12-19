@@ -2,8 +2,8 @@
   "record": {
     "kind": "a19-scope",
     "repositoryId": 1501246584,
-    "sequence": 2026121903,
-    "notBefore": 1797716160000,
+    "sequence": 2026121904,
+    "notBefore": 1797717480000,
     "expiresAt": 1797728400000,
     "stop": true,
     "target": {
@@ -17,14 +17,14 @@
     },
     "scope": {
       "id": 11,
-      "version": 2026121903,
+      "version": 2026121904,
       "repositoryId": 1501246584,
       "active": false,
       "class": "routine-documentation",
       "paths": [
         "docs/sandbox/a19-proof.md"
       ],
-      "startsAt": 1797716160000,
+      "startsAt": 1797717480000,
       "expiresAt": 1797728400000,
       "implementerId": 359947833,
       "reviewerId": 359767189,
@@ -40,5 +40,5 @@
       "rulesDigest": "c920d645d53a927d07d528b18366bc1a0103cee8ae530bd3068e7f099dd0f510"
     }
   },
-  "signature": "pteUoiI97rM0wiYGvxdOVzM5Rs0q2JG9os2Wk9antoqzf8VrqU5vMqGcHcaywmvmzliM3mAZw1NyQ6YjAaCpBw"
+  "signature": "nOQV7-i2oH5j_oQemVoLn8gAXXkCBGAdeaP-v8lXe_rGo7ifjUTIKUT-gMaUUPI-soQFG0uzmZGnIrtGs6S2BA"
 }
