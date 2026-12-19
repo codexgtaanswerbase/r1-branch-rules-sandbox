@@ -56,7 +56,9 @@ export function createGitHubPilotTransport({
   fetch, getToken, owner, repo, repositoryId, timeoutMs = DEFAULT_TIMEOUT_MS,
   stateRef = PILOT_STATE_REF, statePath = PILOT_STATE_PATH, now = Date.now,
 } = {}) {
-  if (![[PILOT_STATE_REF, PILOT_STATE_PATH], ['refs/heads/automation/aut-002-state', 'state/aut-002.json'],
+  const sandboxClaim = repositoryId === 1501246584 && owner === 'codexgtaanswerbase' &&
+    repo === 'r1-branch-rules-sandbox' && stateRef === 'refs/heads/a19-claim' && statePath === 'state/a19.json';
+  if (!sandboxClaim && ![[PILOT_STATE_REF, PILOT_STATE_PATH], ['refs/heads/automation/aut-002-state', 'state/aut-002.json'],
     ['refs/heads/automation/a19-state', 'state/a19.json']].some(([ref, path]) => ref === stateRef && path === statePath)) fail('invalid state destination');
   const targetRef = stateRef;
   const targetPath = statePath;

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { test } from 'node:test';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createGitHubPilotTransport } from '../scripts/dev-004/github-pilot-transport.mjs';
 import { A19_STATE_PATH, createR2Claims } from '../scripts/a19-r2-claims.mjs';
 import { createR2Collector } from '../scripts/a19-r2-evidence.mjs';
 import { A19_CHECK, createR2GitHub } from '../scripts/a19-r2-github.mjs';
@@ -214,7 +219,7 @@ test('A19 cannot reuse a spent claim by appending an empty slot', async () => {
   assert.equal(f.state.mergeRequests, 1);
 });
 
-test('A19 collects exact-head review and CI from GitHub records and rejects a different CI base', async () => {
+function evidenceFixture() {
   const { baseSha, headSha, baseRef, repositoryId, pr, attesterAppId } = target;
   const repo = { id: repositoryId };
   const headBranch = 'docs/example';
@@ -229,7 +234,7 @@ test('A19 collects exact-head review and CI from GitHub records and rejects a di
   const reviewNode = { id: verdict.node_id, state: 'APPROVED', commit: { oid: headSha }, body: verdict.body,
     author: { login: 'reviewer' }, lastEditedAt: null, editor: null };
   const tree = { truncated: false, sha: 'e'.repeat(40), tree: [{ path, type: 'blob', mode: '100644' }] };
-  const rule = (type, parameters) => ({ type, parameters });
+  const rule = (type, parameters = {}) => ({ type, parameters });
   const routes = new Map([
     ['', { ...repo, default_branch: baseRef, allow_auto_merge: false, allow_squash_merge: true,
       allow_merge_commit: false, allow_rebase_merge: false }],
@@ -256,10 +261,11 @@ test('A19 collects exact-head review and CI from GitHub records and rejects a di
     [`/commits/${headSha}/check-runs?filter=latest&per_page=100`, { total_count: 1, check_runs: [ci] }],
     [`/actions/workflows/r1-fixture.yml/runs?event=pull_request&per_page=100&head_sha=${headSha}`, { total_count: 1, workflow_runs: [workflow] }],
     ['/actions/runs/2/attempts/1/jobs?per_page=100', { total_count: 1, jobs: [{ ...ci, id: 5, run_id: 2,
-      check_run_url: 'https://api.github.com/repos/fake-owner/sandbox/check-runs/301' }] }],
+      check_run_url: 'https://api.github.com/repos/' + sandboxProfile.repo + '/check-runs/301' }] }],
   ]);
+  const [owner, name] = sandboxProfile.repo.split('/');
   const collectorOptions = {
-    owner: 'fake-owner', repo: 'sandbox', profile: sandboxProfile,
+    owner, repo: name, profile: sandboxProfile,
     async get(endpoint) {
       if (endpoint.startsWith('/activity?')) {
         return endpoint.includes('activity_type=push') ? [{ after: headSha, actor: { id: 102 }, timestamp: verdict.submitted_at }] : [];
@@ -277,6 +283,12 @@ test('A19 collects exact-head review and CI from GitHub records and rejects a di
         reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } } } } };
     },
   };
+  return { routes, collectorOptions, reviewNode, linkedBase, verdict, repo };
+}
+
+test('A19 collects exact-head review and CI from GitHub records and rejects a different CI base', async () => {
+  const { baseSha, headSha, baseRef } = target;
+  const { routes, collectorOptions, reviewNode, linkedBase, verdict, repo } = evidenceFixture();
   const collect = createR2Collector({ ...collectorOptions, role: 'executor' });
   const attest = createR2Collector({ ...collectorOptions, role: 'attester' });
   const current = await collect(target, authority.scope);
@@ -379,4 +391,194 @@ test('sandbox R2 reads signed stop and scope on a19-control and denies changed e
   assert.equal((await readControl()).stopClear, false);
   rules.push({ type: 'update' });
   await assert.rejects(readControl(), /Invalid A19 scope/);
+});
+
+test('A19 restricts the sandbox claim to its exact repository, ref and file', async () => {
+  const options = {
+    owner: 'codexgtaanswerbase', repo: 'r1-branch-rules-sandbox', repositoryId: 1501246584,
+    stateRef: 'refs/heads/a19-claim', statePath: 'state/a19.json',
+    getToken: async () => 'fixture', fetch: async () => Response.json({ id: 1465918147 }),
+  };
+  for (const change of [
+    { repositoryId: 1465918147 }, { repositoryId: 1501246585 }, { repositoryId: '1501246584' },
+    { owner: 'other' }, { repo: 'other' }, { stateRef: 'refs/heads/a19-control' },
+    { stateRef: 'refs/heads/a19-claim/other' }, { statePath: 'state/a19-control.json' },
+    { statePath: 'state/../state/a19.json' },
+  ]) {
+    assert.throws(() => createGitHubPilotTransport({ ...options, ...change }), /invalid state destination/);
+  }
+  const transport = createGitHubPilotTransport(options);
+  await assert.rejects(transport.readRef(options.stateRef), /repository id does not match/);
+  await assert.rejects(transport.readRef('refs/heads/main'), /fixed pilot state ref/);
+  await assert.rejects(transport.readFileAtCommit(target.baseSha, 'state/other.json'), /fixed pilot state file/);
+});
+
+function gitFile(path, content) {
+  const bytes = Buffer.from(content);
+  return { type: 'file', path, encoding: 'base64', content: bytes.toString('base64'),
+    sha: createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex') };
+}
+
+// The main repository does not ship the sandbox's CI workflow. Stage the actual
+// release modules and a CI input in a disposable tree without touching the checkout.
+async function stageRunner(t) {
+  const root = await mkdtemp(join(tmpdir(), 'a19-runner-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const files = await a19ReleaseFiles(target.baseSha, sandboxProfile, async url => {
+    const source = fileURLToPath(url);
+    const dest = join(root, relative(fileURLToPath(new URL('../', import.meta.url)), source));
+    await mkdir(dirname(dest), { recursive: true });
+    const bytes = await readFile(source).catch(error => {
+      if (error.code !== 'ENOENT' || !url.pathname.endsWith('/' + sandboxProfile.ci)) throw error;
+      return Buffer.from('name: R1 Fixture Workflow\n');
+    });
+    await writeFile(dest, bytes);
+    return bytes;
+  });
+  return { files, runner: pathToFileURL(join(root, 'scripts/a19-r2-runner.mjs')) };
+}
+
+test('sandbox runner execute persists a started claim, one pinned squash and a terminal claim', async t => {
+  const { files, runner } = await stageRunner(t);
+  const { routes, collectorOptions } = evidenceFixture();
+  const { repositoryId, baseSha, headSha, baseRef, pr, attesterAppId } = target;
+  const { repo, ref, workflow } = sandboxProfile;
+  const control = 'c'.repeat(40);
+  const merged = 'f'.repeat(40);
+  const owner = generateKeyPairSync('ed25519');
+  const expiresAt = Date.now() + 240_000;
+  const shared = { repositoryId, sequence: 1, notBefore: 1, expiresAt, stop: false };
+  const rulesDigest = await a19EffectiveRulesDigest(collectorOptions.get, baseRef, sandboxProfile);
+  const records = {
+    'state/aut-002-stop.json': { ...shared, kind: 'aut-002-stop' },
+    'state/a19-control.json': { ...shared, kind: 'a19-scope', target, execute: true, budgetAllows: true,
+      scope: { ...authority.scope, expiresAt }, release: { ...files, rulesDigest } },
+  };
+  routes.get('').node_id = 'sandbox_node';
+  routes.set('/git/ref/heads/a19-control', { ref: 'refs/heads/a19-control', object: { type: 'commit', sha: control } });
+  for (const [file, record] of Object.entries(records)) {
+    const signature = sign(null, encodeCommand(record), owner.privateKey).toString('base64url');
+    routes.set('/contents/' + file + '?ref=' + control, gitFile(file, JSON.stringify({ record, signature })));
+  }
+
+  let claimHead = target.stateSeedSha;
+  let state = { version: 1, slot: null };
+  let candidate, blob, tree, check, startedId;
+  const events = [];
+  const base = 'https://api.github.com';
+  const prefix = '/repos/' + repo;
+  const appOwner = { id: 42 };
+  const reply = (data, status = 200) => Response.json(data, { status });
+  const errors = [];
+  async function github(url, { method, body }) {
+    assert.equal(new URL(url).origin, base);
+    const route = url.slice(base.length);
+    const input = body && JSON.parse(body);
+    const app = Number(process.env.A19_APP_ID);
+    if (route === '/app') return reply({ id: app, owner: appOwner });
+    if (route === '/app/installations/12') return reply({ id: 12, app_id: app, account: appOwner,
+      repository_selection: 'selected', suspended_at: null });
+    if (route === '/app/installations/12/access_tokens') {
+      assert.deepEqual(input.repository_ids, [repositoryId]);
+      assert.equal(input.permissions.contents, app === attesterAppId ? 'read' : 'write');
+      return reply({ token: 'ghs_' + 'fixture', repository_selection: 'selected',
+        permissions: input.permissions, expires_at: new Date(expiresAt).toISOString() }, 201);
+    }
+    if (route === '/installation/repositories?per_page=2') {
+      return reply({ total_count: 1, repositories: [{ id: repositoryId, owner: appOwner }] });
+    }
+    if (route === '/installation/token' && method === 'DELETE') return new Response(null, { status: 204 });
+    if (route === '/graphql') {
+      if (!input.variables.input) return reply({ data: await collectorOptions.graphql(input.query, input.variables) });
+      const update = input.variables.input;
+      assert.equal(app, 124);
+      assert.match(input.query, /updateRefs/);
+      assert.equal(update.repositoryId, 'sandbox_node');
+      assert.deepEqual(update.refUpdates, [{ name: sandboxStateRef, beforeOid: claimHead, afterOid: candidate, force: false }]);
+      claimHead = candidate;
+      state = JSON.parse(blob.content);
+      events.push(state.slot.status);
+      return reply({ data: { updateRefs: { clientMutationId: update.clientMutationId } } });
+    }
+    assert.ok(route === prefix || route.startsWith(prefix + '/'));
+    const endpoint = route.slice(prefix.length);
+    if (endpoint.startsWith('/commits/' + headSha + '/check-runs?check_name=')) {
+      return reply({ total_count: check ? 1 : 0, check_runs: check ? [check] : [] });
+    }
+    if (method === 'POST' && endpoint === '/check-runs') {
+      assert.equal(app, attesterAppId);
+      check = { ...input, id: 51, app: { id: app } };
+      return reply(check, 201);
+    }
+    if (endpoint === '/git/ref/heads/a19-claim') return reply({ ref: sandboxStateRef, object: { type: 'commit', sha: claimHead } });
+    if (endpoint === '/contents/state/a19.json?ref=' + claimHead) return reply(gitFile(A19_STATE_PATH, JSON.stringify(state)));
+    if (endpoint === '/git/commits/' + claimHead) return reply({ sha: claimHead, tree: { sha: tree ?? '0'.repeat(40) } });
+    if (endpoint === '/git/blobs') {
+      assert.equal(app, 124);
+      blob = { content: input.content, sha: gitFile(A19_STATE_PATH, input.content).sha };
+      return reply({ sha: blob.sha }, 201);
+    }
+    if (endpoint === '/git/trees') {
+      assert.deepEqual(input.tree, [{ path: A19_STATE_PATH, type: 'blob', mode: '100644', sha: blob.sha }]);
+      tree = state.slot ? '5'.repeat(40) : '4'.repeat(40);
+      return reply({ sha: tree }, 201);
+    }
+    if (endpoint === '/git/commits') {
+      assert.deepEqual(input.parents, [claimHead]);
+      assert.equal(input.tree, tree);
+      candidate = state.slot ? '3'.repeat(40) : '2'.repeat(40);
+      return reply({ sha: candidate, tree: { sha: tree }, parents: [{ sha: claimHead }] }, 201);
+    }
+    if (endpoint === '/compare/' + claimHead + '...' + candidate) {
+      return reply({ status: 'ahead', ahead_by: 1, behind_by: 0, files: [{ filename: A19_STATE_PATH, status: 'modified' }] });
+    }
+    if (method === 'PUT' && endpoint === '/pulls/' + pr + '/merge') {
+      assert.equal(app, 124);
+      assert.equal(state.slot.status, 'started');
+      startedId = state.slot.id;
+      assert.equal(state.slot.checkId, check.id);
+      assert.deepEqual(state.slot.target, target);
+      assert.equal(input.sha, headSha);
+      assert.equal(input.merge_method, 'squash');
+      events.push('squash');
+      Object.assign(routes.get('/pulls/' + pr), { merged: true, merged_by: { id: 101 }, merge_commit_sha: merged });
+      routes.set('/git/commits/' + merged, { sha: merged, parents: [{ sha: baseSha }], tree: routes.get('/git/commits/' + headSha).tree });
+      return reply({ merged: true, sha: merged });
+    }
+    assert.equal(method, 'GET');
+    return reply(await collectorOptions.get(endpoint));
+  }
+
+  const original = { env: process.env, argv: process.argv, fetch: globalThis.fetch };
+  try {
+    globalThis.fetch = async (...args) => {
+      try { return await github(...args); } catch (error) { errors.push(error); throw error; }
+    };
+    for (const mode of ['attest', 'execute']) {
+      process.argv = [process.execPath, fileURLToPath(runner), mode];
+      process.env = {
+        GITHUB_ACTIONS: 'true', GITHUB_RUN_ATTEMPT: '1', GITHUB_EVENT_NAME: 'workflow_dispatch',
+        GITHUB_REPOSITORY: repo, GITHUB_REPOSITORY_ID: String(repositoryId), GITHUB_REPOSITORY_OWNER_ID: '42',
+        GITHUB_SHA: baseSha, GITHUB_WORKFLOW_SHA: baseSha, GITHUB_REF: ref, A19_TRUSTED_REF: ref,
+        GITHUB_WORKFLOW_REF: repo + '/.github/workflows/' + workflow + '@' + ref,
+        GITHUB_ACTOR: 'owner', GITHUB_TRIGGERING_ACTOR: 'owner', A19_DISPATCHER: 'owner',
+        A19_TARGET: JSON.stringify(target), A19_EXECUTOR_ACTOR_ID: '101', A19_EXECUTOR_APP_ID: '124',
+        A19_APP_ID: mode === 'attest' ? String(attesterAppId) : '124', A19_INSTALLATION_ID: '12',
+        A19_OWNER_PUBLIC_KEY: owner.publicKey.export({ type: 'spki', format: 'pem' }),
+        A19_PRIVATE_KEY: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }),
+      };
+      await import(runner.href + '?' + mode);
+      if (errors.length) throw errors[0];
+      assert.ok(!process.exitCode, mode + ' failed');
+    }
+  } finally {
+    process.env = original.env;
+    process.argv = original.argv;
+    globalThis.fetch = original.fetch;
+  }
+  assert.deepEqual(events, ['started', 'squash', 'terminal']);
+  assert.equal(claimHead, '3'.repeat(40));
+  assert.ok(startedId);
+  assert.equal(state.slot.id, startedId);
+  assert.deepEqual(state.slot.result, { status: 'merged', sha: merged });
 });
