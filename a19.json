@@ -1,1 +1,1 @@
-{"stop":false,"enabled":true,"implementerId":359947833,"notBefore":1797694743087,"expiresAt":1797695945087,"execute":false,"base":"f3c2bf7896eeda3d98eac391d5035e1fbc7e41c8","pr":9,"head":"9476e532ed1ca7dfc92cf1ab9d646490adcf10e7","reviewerId":359767189,"repositoryId":1501246584}
+{"stop":true,"implementerId":359947833,"notBefore":1797694869462,"head":"9476e532ed1ca7dfc92cf1ab9d646490adcf10e7","enabled":false,"execute":false,"pr":9,"reviewerId":359767189,"repositoryId":1501246584,"base":"f3c2bf7896eeda3d98eac391d5035e1fbc7e41c8","expiresAt":1797696071462}
