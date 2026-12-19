@@ -14,8 +14,13 @@ const runtimeFiles = [
 ];
 
 export async function a19ReleaseFiles(baseSha, profile, read = readFile) {
-  const digest = async path => createHash('sha256')
-    .update(await read(new URL(path, import.meta.url))).digest('hex');
+  // Git may check these text files out with CRLF on Windows. Preserve every
+  // other byte, including the BOM, whitespace and final newline.
+  const digest = async path => {
+    const bytes = await read(new URL(path, import.meta.url));
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    return createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
+  };
   const files = await Promise.all(runtimeFiles.map(async path => [path, await digest(path)]));
   return {
     baseSha,

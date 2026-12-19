@@ -307,6 +307,19 @@ test('A19 collects exact-head review and CI from GitHub records and rejects a di
   assert.equal(stale.effectiveReview.verdictSha, baseSha);
 });
 
+test('release digests normalize only CRLF for runtime, workflow and CI', async () => {
+  const calculate = text => a19ReleaseFiles(target.baseSha, sandboxProfile, async () => Buffer.from(text));
+  const baseline = await calculate('a\nb\n');
+  assert.deepEqual(await calculate('a\r\nb\r\n'), baseline);
+  for (const changed of ['a\nb', 'a \nb\n', 'a\rb\n', '\ufeffa\nb\n']) {
+    const result = await calculate(changed);
+    for (const field of ['runtimeDigest', 'workflowDigest', 'ciWorkflowDigest']) {
+      assert.notEqual(result[field], baseline[field]);
+    }
+  }
+  await assert.rejects(a19ReleaseFiles(target.baseSha, sandboxProfile, async () => Buffer.from([255])));
+});
+
 test('A19 fingerprints the same runtime across environments and distinguishes workflow or rule changes', async () => {
   const sandbox = a19RunnerProfile(target.repositoryId);
   const live = a19RunnerProfile(1465918147);

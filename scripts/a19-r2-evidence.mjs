@@ -22,7 +22,7 @@ function complete(items) {
   return items;
 }
 
-function rulesMatch(rules, attesterAppId) {
+export function rulesMatch(rules, attesterAppId) {
   const of = type => rules.filter(rule => rule.type === type).map(rule => rule.parameters);
   const requires = (context, app, strict) => of('required_status_checks').some(p =>
     (!strict || p.strict_required_status_checks_policy === true) &&
