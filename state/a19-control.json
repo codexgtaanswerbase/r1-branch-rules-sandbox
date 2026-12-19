@@ -2,29 +2,29 @@
   "record": {
     "kind": "a19-scope",
     "repositoryId": 1501246584,
-    "sequence": 2026121906,
-    "notBefore": 1797717480000,
+    "sequence": 2026122001,
+    "notBefore": 1797721200000,
     "expiresAt": 1797728400000,
     "stop": true,
     "target": {
       "repositoryId": 1501246584,
       "baseRef": "r1-target",
-      "pr": 11,
-      "headSha": "93c70ad4757a5f88d466d97bc84c6cd831023b71",
-      "baseSha": "10ab091d9b6335d2c81177ca54f0cea430aea695",
+      "pr": 13,
+      "headSha": "33a24ec752938ab0165f0cf3af5eb752ef1cca65",
+      "baseSha": "cfcd92a3de4cb94b2022862c572ff0160bcbed73",
       "attesterAppId": 6299530,
       "stateSeedSha": "889a812951a9e5e65a8d7386dfe973f3aa4f48c6"
     },
     "scope": {
-      "id": 11,
-      "version": 2026121906,
+      "id": 13,
+      "version": 2026122001,
       "repositoryId": 1501246584,
       "active": false,
       "class": "routine-documentation",
       "paths": [
         "docs/sandbox/a19-proof.md"
       ],
-      "startsAt": 1797717480000,
+      "startsAt": 1797721200000,
       "expiresAt": 1797728400000,
       "implementerId": 359947833,
       "reviewerId": 359767189,
@@ -33,12 +33,12 @@
     "execute": false,
     "budgetAllows": false,
     "release": {
-      "baseSha": "10ab091d9b6335d2c81177ca54f0cea430aea695",
-      "runtimeDigest": "7ba2f500d31b5a1e84c3ead95f165003c1c2ee05ec0965f7b48f6326b0dc950e",
+      "baseSha": "cfcd92a3de4cb94b2022862c572ff0160bcbed73",
+      "runtimeDigest": "b1df152d57f288a82ad06a73530640869549085634a9d2291115c621cb561164",
       "workflowDigest": "d6166dc04f07081c174d4595314d63ce5edc4fc4a5725a0c05e63e8b90bf199e",
       "ciWorkflowDigest": "0c541256025b9d64c5cfd82eed0b622d8028a28b8e8e8dd3c5b22f137411b5ef",
       "rulesDigest": "c920d645d53a927d07d528b18366bc1a0103cee8ae530bd3068e7f099dd0f510"
     }
   },
-  "signature": "NH4dMZVGJBgSCg-fQJaTxBBjlhp0P__a-ANN2Ekg-OyJS_WSttyuB3-mUMvJleFTngTiOGdTXS2kPS4fRRAhCw"
+  "signature": "9FtlcozTlVpNp5Kx780UL2oQL1H-kb2Etp0Imulgdvuz6WRD3MuShm_mLz3pWCNuLpO6SXylQxJ2EBInIZSYAQ"
 }
