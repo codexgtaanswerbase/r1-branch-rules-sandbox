@@ -181,6 +181,12 @@ export async function execute(api, target, mode, now = Date.now) {
   } catch { return { status: 'unknown', reason: 'claim-retained' }; }
 }
 
+export async function verifyAppIdentity(send, jwt, appId, slug) {
+  const app = await send('/app', jwt);
+  require(app?.id === appId && app.slug === slug && app.owner?.id === OWNER_ID,
+    'app-identity');
+}
+
 async function github(env, role) {
   const appId = Number(env.A19_APP_ID), installation = Number(env.A19_INSTALLATION_ID);
   const attestor = role === 'attest';
@@ -206,6 +212,9 @@ async function github(env, role) {
     require(response.ok, 'github-request');
     return response.status === 204 ? null : response.json();
   }
+  const slug = attestor ? 'gta-answerbase-a19-lab-attestor' : 'gta-answerbase-a19-lab-executor';
+  await verifyAppIdentity(send, jwt, appId, slug);
+  console.log('A19 verified App identity: ' + slug);
   const install = await send('/app/installations/' + installation, jwt);
   require(install.id === installation && install.app_id === appId && install.account?.id === OWNER_ID &&
     install.repository_selection === 'selected' && install.suspended_at === null, 'installation');

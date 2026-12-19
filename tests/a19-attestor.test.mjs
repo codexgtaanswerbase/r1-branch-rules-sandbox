@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attest, CHECK, execute } from '../scripts/a19-attestor.mjs';
+import { attest, CHECK, execute, verifyAppIdentity } from '../scripts/a19-attestor.mjs';
+
+test('App identity is verified by GET /app using the workflow JWT', async () => {
+  const app = { id: 6299570, slug: 'gta-answerbase-a19-lab-executor', owner: { id: 359947833 } };
+  const send = async (path, token) => {
+    assert.equal(path, '/app');
+    assert.equal(token, 'test-jwt');
+    return app;
+  };
+  await verifyAppIdentity(send, 'test-jwt', app.id, app.slug);
+  for (const response of [
+    null,
+    { ...app, id: 6299530 },
+    { ...app, slug: 'gta-answerbase-a19-lab-attestor' },
+    { ...app, owner: { id: 1 } },
+  ]) {
+    await assert.rejects(verifyAppIdentity(async () => response, 'test-jwt', app.id, app.slug),
+      { message: 'app-identity' });
+  }
+  await assert.rejects(verifyAppIdentity(async () => { throw new Error('github-request'); },
+    'test-jwt', app.id, app.slug), { message: 'github-request' });
+});
 
 const head = 'a'.repeat(40), base = 'b'.repeat(40), control = 'c'.repeat(40);
 const target = { pr: 91, head };
