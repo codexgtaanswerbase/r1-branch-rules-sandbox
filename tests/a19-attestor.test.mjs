@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attest, CHECK } from '../scripts/a19-attestor.mjs';
+import { attest, CHECK, execute } from '../scripts/a19-attestor.mjs';
 
 const head = 'a'.repeat(40), base = 'b'.repeat(40), control = 'c'.repeat(40);
 const target = { pr: 91, head };
@@ -31,6 +31,7 @@ function fixture() {
   const routes = new Map([
     ['/git/ref/heads/a19-control', { ref: 'refs/heads/a19-control', object: { type: 'commit', sha: control } }],
     ['/rules/branches/a19-control', ['update', 'deletion', 'non_fast_forward'].map(type => ({ type }))],
+    ['/rules/branches/a19-claim', ['deletion', 'non_fast_forward'].map(type => ({ type }))],
     ['/pulls/91', pr],
     ['/git/ref/heads/r1-target', { object: { sha: base } }],
     ['/pulls/91/files?per_page=100', [file]],
@@ -46,6 +47,7 @@ function fixture() {
   ]);
   const writes = [];
   const f = { record, review, node, ci, run, file, required, tree, pr, routes, writes, afterGreen: null,
+    afterClaim: null, check: null, claims: 0, squashes: 0, lostReply: false,
     api: {
       appId: 9,
       async get(path) {
@@ -62,11 +64,27 @@ function fixture() {
         return { repository: { pullRequest: { headRefOid: head, baseRefOid: base, reviewDecision: 'APPROVED',
           reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } } } } };
       },
-      async setCheck(sha, conclusion) {
+      async setCheck(sha, conclusion, summary, external_id) {
         assert.equal(sha, head);
         writes.push(conclusion);
+        f.check = { id: 42, status: 'completed', conclusion, external_id };
         if (conclusion === 'success') f.afterGreen?.();
         return 42;
+      },
+      async readCheck(sha) { assert.equal(sha, head); return structuredClone(f.check); },
+      async claimOnce(sha) {
+        assert.equal(sha, head);
+        if (f.claims) return false;
+        f.claims++;
+        f.afterClaim?.();
+        return true;
+      },
+      async squashOnce(request, baseSha) {
+        assert.deepEqual(request, target);
+        assert.equal(baseSha, base);
+        f.squashes++;
+        if (f.lostReply) throw new Error('test response lost');
+        return { status: 'merged', sha: 'd'.repeat(40) };
       },
     },
   };
@@ -113,4 +131,46 @@ test('A19 has one positive path with exact review, source-pinned CI and pinned s
   assert.deepEqual(await attest(f.api, target, 'attest', () => timestamp),
     { status: 'attested', checkId: 42, reviewId: 12, ciCheckId: 22, base });
   assert.deepEqual(f.writes, ['success']);
+});
+
+test('preflight checks fresh attestation without claiming or writing', async () => {
+  const f = fixture();
+  await attest(f.api, target, 'attest', () => timestamp);
+  assert.equal((await execute(f.api, target, 'preflight', () => timestamp)).status, 'preflight-ok');
+  await assert.rejects(() => execute(f.api, target, 'execute', () => timestamp), /execution-disabled/);
+  assert.equal(f.claims, 0);
+  assert.equal(f.squashes, 0);
+});
+
+test('execution rejects a still-green check whose binding expired', async () => {
+  const f = fixture();
+  f.record.expiresAt = timestamp + 240_000;
+  f.record.execute = true;
+  await attest(f.api, target, 'attest', () => timestamp);
+  await assert.rejects(() => execute(f.api, target, 'execute', () => timestamp + 120_001), /attestation/);
+  assert.equal(f.squashes, 0);
+});
+
+test('execution leaves the claim occupied if stop follows the claim', async () => {
+  const f = fixture();
+  f.record.execute = true;
+  await attest(f.api, target, 'attest', () => timestamp);
+  f.afterClaim = () => { f.record.stop = true; };
+  assert.equal((await execute(f.api, target, 'execute', () => timestamp)).status, 'unknown');
+  assert.equal(f.claims, 1);
+  assert.equal(f.squashes, 0);
+});
+
+test('execution sends at most one squash and holds the claim after a lost reply', async () => {
+  const f = fixture();
+  f.record.execute = true;
+  f.lostReply = true;
+  await attest(f.api, target, 'attest', () => timestamp);
+  const results = await Promise.all([
+    execute(f.api, target, 'execute', () => timestamp),
+    execute(f.api, target, 'execute', () => timestamp),
+  ]);
+  assert.deepEqual(results.map(result => result.status).sort(), ['denied', 'unknown']);
+  assert.equal(f.claims, 1);
+  assert.equal(f.squashes, 1);
 });
